@@ -1,0 +1,78 @@
+name: Build Android APK
+
+concurrency:
+  group: android-apk-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+      - name: Validate Android build inputs
+        run: node android-ci-preflight.mjs
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Type-check source
+        run: npm run typecheck
+      - name: Run game tests
+        run: npm test
+      - name: Run V4.0 source integration QA
+        run: npm run qa:v40
+      - name: Run landscape display QA
+        run: npm run qa:landscape
+      - name: Run Android touch controls QA
+        run: npm run qa:touch
+      - name: Run Checkpoint 27 expansion QA
+        run: npm run qa:expansion27
+      - name: Run Checkpoint 29 business expansion and customer AI QA
+        run: npm run qa:business29
+      - name: Build web game
+        run: npm run build
+      - name: Verify built game
+        run: npm run smoke
+      - name: Add Capacitor Android wrapper
+        run: npx cap add android
+      - name: Lock Android app to landscape
+        run: npm run android:orientation
+      - name: Sync game into Android app
+        run: npx cap sync android
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+      - name: Upload web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hacker-Card-Market-Simulator-Web-Dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hacker-Card-Market-Simulator-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
